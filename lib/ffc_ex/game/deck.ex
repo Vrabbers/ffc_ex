@@ -13,7 +13,7 @@ defmodule FfcEx.Game.Deck do
 
   @spec get_matching(t(), (Card.t() -> as_boolean(any))) :: {Card.t(), t()}
   def get_matching(deck, fun) do
-    {card, deck} = get_random(deck)
+    {card, _deck} = get_random(deck)
 
     if fun.(card) do
       {card, deck}

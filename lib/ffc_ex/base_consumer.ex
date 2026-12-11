@@ -43,13 +43,13 @@ defmodule FfcEx.BaseConsumer do
       case GameResponder.command(game, msg.author.id, cmd) do
         {:green_check, term} ->
           Broadcaster.send_messages(term, msg.author.id)
-          {:ok} = Api.Message.react(msg.channel_id, msg.id, "✅")
+          {:ok} = Api.Message.react(msg.channel_id, msg.id, URI.encode("✅"))
 
         :chat_too_long ->
-          {:ok} = Api.Message.react(msg.channel_id, msg.id, "❗")
+          {:ok} = Api.Message.react(msg.channel_id, msg.id, URI.encode("❗"))
 
         :ratelimited ->
-          {:ok} = Api.Message.react(msg.channel_id, msg.id, "⏰")
+          {:ok} = Api.Message.react(msg.channel_id, msg.id, URI.encode("⏰"))
 
         term ->
           Broadcaster.send_messages(term, msg.author.id)

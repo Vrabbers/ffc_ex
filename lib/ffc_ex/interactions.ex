@@ -46,12 +46,7 @@ defmodule FfcEx.Interactions do
     {:ok, self} = Api.Self.get()
     embed = %Embed{
       title: "FFCex v#{Keyword.fetch!(Application.spec(:ffc_ex), :vsn)}",
-      description: """
-      **Erlang/OTP release:** #{System.otp_release()}
-      **Elixir version:** #{System.version()}
-      **Memory usage:** #{(:erlang.memory(:total) / 1_000_000) |> :erlang.float_to_binary(decimals: 2)}MB
-      **Operating system:** #{os_str()}
-      """,
+      description: "Pong!",
       timestamp: DateTime.to_iso8601(DateTime.utc_now()),
       color: Application.fetch_env!(:ffc_ex, :color),
       thumbnail: %Embed.Thumbnail{url: User.avatar_url(self, "png")}
@@ -382,21 +377,5 @@ defmodule FfcEx.Interactions do
   defp prepare_global_app_cmds() do
     Logger.info("Registered slash commands globally")
     Api.ApplicationCommand.bulk_overwrite_global_commands(Map.values(slash_commands()))
-  end
-
-  defp os_str() do
-    type =
-      case :os.type() do
-        {:win32, _} -> "Windows"
-        {:unix, os_type} -> os_type |> Atom.to_string() |> String.capitalize()
-      end
-
-    version =
-      case :os.version() do
-        {major, minor, release} -> "#{major}.#{minor}.#{release}"
-        str -> str
-      end
-
-    "#{type} v#{version}"
   end
 end

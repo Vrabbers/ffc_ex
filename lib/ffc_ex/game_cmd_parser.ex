@@ -10,7 +10,7 @@ defmodule FfcEx.GameCmdParser do
     split =
       rest
       |> String.trim()
-      |> String.split(~r/\s/, parts: 2)
+      |> String.split(~r/\s+/, parts: 2)
       |> List.update_at(0, &String.downcase/1)
       |> Enum.map(&String.trim/1)
 

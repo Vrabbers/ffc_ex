@@ -3,6 +3,7 @@ defmodule FfcEx.ThumbnailCache do
   alias Nostrum.Struct.Embed
   use GenServer
   require Logger
+
   def start_link([]) do
     GenServer.start_link(__MODULE__, [], name: __MODULE__)
   end
@@ -57,8 +58,9 @@ defmodule FfcEx.ThumbnailCache do
 
     {:ok, out_message} = Nostrum.Api.Message.create(channel, message)
     [embed] = out_message.embeds
-    url = embed.thumbnail.url
-    GenServer.call(__MODULE__, {:cache_url, path, url})
+    url_signed = URI.parse(embed.thumbnail.url)
+    url_no_query = %URI{url_signed | query: nil} |> URI.to_string()
+    GenServer.call(__MODULE__, {:cache_url, path, url_no_query})
     out_message
   end
 end

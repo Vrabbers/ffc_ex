@@ -32,7 +32,7 @@ defmodule FfcEx.Game.Card do
   @spec can_play_on_cml_draw?(t(), t()) :: boolean
   def can_play_on_cml_draw?(card_down, card_to_play) do
     case {card_down, card_to_play} do
-      {{:draw2, _}, {:draw2, _}} -> true
+      {{_, :draw2}, {_, :draw2}} -> true
       _ -> false
     end
   end
