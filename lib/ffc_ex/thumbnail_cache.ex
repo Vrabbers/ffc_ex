@@ -1,5 +1,4 @@
 defmodule FfcEx.ThumbnailCache do
-  alias Nostrum.Struct.Embed.Thumbnail
   alias Nostrum.Struct.Embed
   use GenServer
   require Logger
@@ -38,7 +37,7 @@ defmodule FfcEx.ThumbnailCache do
       message
       |> Keyword.delete(:files)
       |> Keyword.update!(:embeds, fn [embed] ->
-        [%Embed{embed | thumbnail: %Thumbnail{url: cached_url}}]
+        [Embed.put_thumbnail(embed, cached_url)]
       end)
 
     {:ok, msg} = Nostrum.Api.Message.create(channel, message)
@@ -53,7 +52,7 @@ defmodule FfcEx.ThumbnailCache do
       message
       |> Keyword.put(:files, [path])
       |> Keyword.update!(:embeds, fn [embed] ->
-        [%Embed{embed | thumbnail: %Thumbnail{url: "attachment://#{Path.basename(path)}"}}]
+        [Embed.put_thumbnail(embed, "attachment://#{Path.basename(path)}")]
       end)
 
     {:ok, out_message} = Nostrum.Api.Message.create(channel, message)

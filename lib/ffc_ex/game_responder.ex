@@ -5,6 +5,7 @@ defmodule FfcEx.GameResponder do
   alias Nostrum.Struct.Embed.Field
   alias Nostrum.Struct.User
   alias Nostrum.Api
+  alias Nostrum.Cache.Me
   alias Nostrum.Struct.Embed.Thumbnail
   alias FfcEx.PlayerRouter
   alias Nostrum.Struct.Embed
@@ -285,7 +286,8 @@ defmodule FfcEx.GameResponder do
   end
 
   defp respond(:welcome, responder) do
-    {:ok, self} = Api.Self.get()
+    self = Me.get()
+
     embed =
       %Embed{
         title: "Final Fantastic Card",
