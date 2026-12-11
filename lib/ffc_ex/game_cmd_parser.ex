@@ -7,7 +7,12 @@ defmodule FfcEx.GameCmdParser do
   end
 
   defp do_parse(game_id, rest) do
-    split = String.split(rest, ~r/\s/, parts: 2) |> List.update_at(0, &String.downcase/1)
+    split =
+      rest
+      |> String.trim()
+      |> String.split(~r/\s/, parts: 2)
+      |> List.update_at(0, &String.downcase/1)
+      |> Enum.map(&String.trim/1)
 
     result =
       case split do

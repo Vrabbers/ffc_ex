@@ -13,8 +13,6 @@ defmodule FfcEx.GameResponder do
 
   use GenServer, restart: :temporary
 
-  require Logger
-
   def start_game(pid) do
     GenServer.call(pid, :start_game, :infinity)
   end
@@ -565,6 +563,10 @@ defmodule FfcEx.GameResponder do
 
   defp respond(:must_play_drawn_card, _responder) do
     tell(:author, "You must play the card you have drawn!")
+  end
+
+  defp respond(:called_ffc_before, _responder) do
+    tell(:author, "You have already called FFC, you can't draw now!")
   end
 
   defp respond(:cannot_play_card, _responder) do

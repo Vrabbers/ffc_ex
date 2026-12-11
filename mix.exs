@@ -5,7 +5,7 @@ defmodule FfcEx.MixProject do
     [
       app: :ffc_ex,
       version: "1.2.3",
-      elixir: "~> 1.17",
+      elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
       deps: deps()
     ]
