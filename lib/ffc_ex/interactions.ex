@@ -1,6 +1,5 @@
 defmodule FfcEx.Interactions do
   Module.register_attribute(__MODULE__, :slash_command, accumulate: true)
-  use GenServer
 
   alias FfcEx.Format
   alias FfcEx.Broadcaster
@@ -22,6 +21,8 @@ defmodule FfcEx.Interactions do
   require Logger
 
   @ephemeral Bitwise.bsl(1, 6)
+  @interaction_type_slash InteractionType.application_command()
+  @interaction_type_component InteractionType.message_component()
 
   @slash_command {:ping,
                   %{
@@ -244,90 +245,46 @@ defmodule FfcEx.Interactions do
       )
   end
 
-  def start_link([]) do
-    GenServer.start_link(__MODULE__, [], name: __MODULE__)
-  end
-
   @spec prepare_app_commands() :: :ok
-  def prepare_app_commands(), do: GenServer.call(__MODULE__, :prepare_app_commands)
+  def prepare_app_commands() do
+    case global_or_guild_cmds() do
+      :global -> prepare_global_app_cmds()
+      {:guild, guild} -> prepare_guild_app_cmds(guild)
+    end
+  end
 
   @spec handle(Interaction.t()) :: :ok | {:error, term()}
   def handle(interaction) do
-    case GenServer.call(__MODULE__, {:handle, interaction.type, interaction.data}) do
-      {:slash_command, fun} ->
-        apply(__MODULE__, fun, [interaction])
-        :ok
+    case interaction.type do
+      @interaction_type_slash ->
+        dispatch_slash_command(interaction)
 
-      {:handle_component, custom_id} ->
+      @interaction_type_component ->
+        custom_id = interaction.data.custom_id
         handle_component(custom_id, interaction.message.interaction, interaction)
         :ok
 
-      {:error, t} ->
-        {:error, t}
+      _ ->
+        {:error, :unknown_interaction}
     end
   end
 
-  @impl true
-  def init([]) do
-    Process.flag(:trap_exit, true)
-    {:ok, %{}}
-  end
+  defp dispatch_slash_command(interaction) do
+    case interaction.data.name do
+      "ping" ->
+        ping(interaction)
+        :ok
 
-  @interaction_type_slash InteractionType.application_command()
+      "help" ->
+        help(interaction)
+        :ok
 
-  @impl true
-  # Handles slash commands
-  def handle_call({:handle, @interaction_type_slash, interaction_data}, _from, cmds) do
-    fun = cmds[interaction_data.id]
+      "create" ->
+        create(interaction)
+        :ok
 
-    if fun != nil do
-      {:reply, {:slash_command, fun}, cmds}
-    else
-      {:reply, {:error, :not_found}, cmds}
-    end
-  end
-
-  @interaction_type_component InteractionType.message_component()
-
-  # Component responses
-  def handle_call({:handle, @interaction_type_component, interaction_data}, _from, cmds) do
-    custom_id = interaction_data.custom_id
-    {:reply, {:handle_component, custom_id}, cmds}
-  end
-
-  @impl true
-  def handle_call({:handle, _interaction_type, _interaction_data}, _from, cmds) do
-    {:reply, {:error, :unknown_interaction}, cmds}
-  end
-
-  @impl true
-  def handle_call(:prepare_app_commands, _from, _state) do
-    {:ok, cmds_list} =
-      case global_or_guild_cmds() do
-        :global -> prepare_global_app_cmds()
-        {:guild, guild} -> prepare_guild_app_cmds(guild)
-      end
-
-    cmds =
-      for %{name: name, id: id} <- cmds_list, into: %{} do
-        {String.to_integer(id), String.to_existing_atom(name)}
-      end
-
-    {:reply, :ok, cmds}
-  end
-
-  @impl true
-  def terminate(reason, _state) do
-    if reason == :shutdown or match?({:shutdown, _r}, reason) do
-      case global_or_guild_cmds() do
-        :global ->
-          Logger.info("Deregistering global interactions...")
-          Api.ApplicationCommand.bulk_overwrite_global_commands([])
-
-        {:guild, guild} ->
-          Logger.info("Deregistering interactions for guild #{guild}...")
-          {:ok, _} = Api.ApplicationCommand.bulk_overwrite_guild_commands(guild, [])
-      end
+      _ ->
+        {:error, :not_found}
     end
   end
 
@@ -370,16 +327,20 @@ defmodule FfcEx.Interactions do
 
   defp prepare_guild_app_cmds(debug_guild) do
     Logger.info("Registering slash commands for guild #{debug_guild}")
-    Api.ApplicationCommand.bulk_overwrite_global_commands([])
+    {:ok, _} = Api.ApplicationCommand.bulk_overwrite_global_commands([])
 
-    Api.ApplicationCommand.bulk_overwrite_guild_commands(
-      debug_guild,
-      Map.values(slash_commands())
-    )
+    {:ok, _} =
+      Api.ApplicationCommand.bulk_overwrite_guild_commands(
+        debug_guild,
+        Map.values(slash_commands())
+      )
+
+    :ok
   end
 
   defp prepare_global_app_cmds() do
-    Logger.info("Registered slash commands globally")
-    Api.ApplicationCommand.bulk_overwrite_global_commands(Map.values(slash_commands()))
+    Logger.info("Registering slash commands globally")
+    {:ok, _} = Api.ApplicationCommand.bulk_overwrite_global_commands(Map.values(slash_commands()))
+    :ok
   end
 end

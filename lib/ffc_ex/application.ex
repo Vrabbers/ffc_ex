@@ -9,7 +9,6 @@ defmodule FfcEx.Application do
       FfcEx.GameRegistrySupervisor,
       FfcEx.GameLobbies,
       FfcEx.DmCache,
-      FfcEx.Interactions,
       FfcEx.BaseConsumer,
       FfcEx.ThumbnailCache,
       FfcEx.RateLimit
