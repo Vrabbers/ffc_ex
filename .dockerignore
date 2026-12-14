@@ -1,0 +1,7 @@
+deps/
+.git/
+.elixir_ls
+.github/
+_build
+erl_crash.dump
+token.txt
