@@ -1,6 +1,5 @@
 defmodule FfcEx.Game do
   alias FfcEx.{Game, Game.Card, Game.Deck, Lobby}
-
   require Card
 
   @enforce_keys [
@@ -24,7 +23,7 @@ defmodule FfcEx.Game do
             hands: %{required(User.id()) => {Deck.t()}},
             deck: Deck.t(),
             current_card: Card.t() | nil,
-            drawn_card: Cart.t() | nil,
+            drawn_card: Card.t() | nil,
             called_ffc: {User.id(), boolean()} | nil,
             was_valid_wild4: {User.id(), boolean()} | nil,
             house_rules: [atom()],

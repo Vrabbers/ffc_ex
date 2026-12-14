@@ -1,6 +1,6 @@
 defmodule FfcEx.GameRegistry do
   alias FfcEx.GameSupervisor
-  alias FfcEx.GameLobbies.Lobby
+  alias FfcEx.Lobby
 
   @spec create_game(Lobby.t()) :: pid()
   def create_game(lobby) do

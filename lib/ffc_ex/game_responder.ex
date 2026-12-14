@@ -81,7 +81,7 @@ defmodule FfcEx.GameResponder do
 
   @impl true
   def handle_call({:cmd, uid, {:chat, message}}, _from, responder) do
-    if String.length(message) > 200 or too_many_newlines?(message) do
+    if String.length(message) > 200 or String.count(message, "\n") > 3 do
       {:reply, :chat_too_long, responder}
     else
       str =
@@ -228,24 +228,6 @@ defmodule FfcEx.GameResponder do
   def handle_call({:part_of?, uid}, _from, responder) do
     {:reply, uid in participants(responder), responder}
   end
-
-  defp too_many_newlines?(string) do
-    rec_too_many_newlines(string, 0)
-  end
-
-  @max_newlines 3
-
-  defp rec_too_many_newlines(_, acc) when acc > @max_newlines, do: true
-
-  defp rec_too_many_newlines(<<char::utf8, rest::binary>>, acc) do
-    if char == ?\n do
-      rec_too_many_newlines(rest, acc + 1)
-    else
-      rec_too_many_newlines(rest, acc)
-    end
-  end
-
-  defp rec_too_many_newlines(<<>>, acc) when acc <= @max_newlines, do: false
 
   defp do_player_command(responder, uid, fun) do
     if uid in responder.game.players do

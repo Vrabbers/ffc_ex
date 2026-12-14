@@ -24,12 +24,11 @@ defmodule FfcEx.Interactions do
   @interaction_type_slash InteractionType.application_command()
   @interaction_type_component InteractionType.message_component()
 
-  @slash_command {:ping,
-                  %{
-                    name: "ping",
-                    description: "Check if FFC is online",
-                    type: ApplicationCommandType.chat_input()
-                  }}
+  @slash_command %{
+    name: "ping",
+    description: "Check if FFC is online",
+    type: ApplicationCommandType.chat_input()
+  }
   def ping(interaction) do
     self = Me.get()
 
@@ -48,17 +47,14 @@ defmodule FfcEx.Interactions do
       })
   end
 
-  @slash_command {:help,
-                  %{
-                    name: "help",
-                    description: "Output commands as well as a link to game instructions",
-                    type: ApplicationCommandType.chat_input()
-                  }}
+  @slash_command %{
+    name: "help",
+    description: "Output commands as well as a link to game instructions",
+    type: ApplicationCommandType.chat_input()
+  }
   def help(interaction) do
     cmds =
-      slash_commands()
-      |> Map.values()
-      |> Enum.map_join("\n", fn cmd -> "`/#{cmd.name}` - #{cmd.description}" end)
+      @slash_command |> Enum.map_join("\n", fn cmd -> "`/#{cmd.name}` - #{cmd.description}" end)
 
     embed = %Embed{
       title: "ℹ️ FFCex Help",
@@ -74,18 +70,17 @@ defmodule FfcEx.Interactions do
     })
   end
 
-  @slash_command {:create,
-                  %{
-                    name: "create",
-                    description: "Create a new FFC game lobby.",
-                    options: [
-                      %{
-                        name: "house_rules",
-                        type: ApplicationCommandOptionType.string(),
-                        description: "House rule characters"
-                      }
-                    ]
-                  }}
+  @slash_command %{
+    name: "create",
+    description: "Create a new FFC game lobby.",
+    options: [
+      %{
+        name: "house_rules",
+        type: ApplicationCommandOptionType.string(),
+        description: "House rule characters"
+      }
+    ]
+  }
   def create(interaction) do
     house_rules =
       case interaction.data.options do
@@ -148,101 +143,70 @@ defmodule FfcEx.Interactions do
   defp handle_component("join", orig_int, interaction) do
     result = GameLobbies.join(orig_int.id, interaction.user.id)
 
-    {msg, flags} =
-      case result do
-        :timeout ->
-          {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
+    case result do
+      :timeout ->
+        {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
 
-        {:joined, id} ->
-          {"**#{Format.uname(interaction.user)}** has joined game \##{id}!", 0}
+      {:joined, id} ->
+        {"**#{Format.uname(interaction.user)}** has joined game \##{id}!", 0}
 
-        {:already_joined, id} ->
-          {"You have already joined \##{id}.", @ephemeral}
-      end
-
-    {:ok} =
-      Api.Interaction.create_response(interaction, %{
-        type: InteractionCallbackType.channel_message_with_source(),
-        data: %{content: msg, flags: flags}
-      })
+      {:already_joined, id} ->
+        {"You have already joined \##{id}.", @ephemeral}
+    end
   end
 
   defp handle_component("spectate", orig_int, interaction) do
     result = GameLobbies.spectate(orig_int.id, interaction.user.id)
 
-    {msg, flags} =
-      case result do
-        :timeout ->
-          {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
+    case result do
+      :timeout ->
+        {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
 
-        :cannot_spectate ->
-          {"As you created this game, you cannot spectate this game.", @ephemeral}
+      :cannot_spectate ->
+        {"As you created this game, you cannot spectate this game.", @ephemeral}
 
-        {:spectating, id} ->
-          {"**#{Format.uname(interaction.user)}** is spectating game \##{id}!", 0}
+      {:spectating, id} ->
+        {"**#{Format.uname(interaction.user)}** is spectating game \##{id}!", 0}
 
-        :already_spectating ->
-          {"You are already spectating this game.", @ephemeral}
-      end
-
-    {:ok} =
-      Api.Interaction.create_response(interaction, %{
-        type: InteractionCallbackType.channel_message_with_source(),
-        data: %{content: msg, flags: flags}
-      })
+      :already_spectating ->
+        {"You are already spectating this game.", @ephemeral}
+    end
   end
 
   defp handle_component("leave", orig_int, interaction) do
     result = GameLobbies.leave(orig_int.id, interaction.user.id)
 
-    {msg, flags} =
-      case result do
-        :timeout ->
-          {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
+    case result do
+      :timeout ->
+        {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
 
-        :cannot_leave ->
-          {"As you created this game, you cannot leave this game.", @ephemeral}
+      :cannot_leave ->
+        {"As you created this game, you cannot leave this game.", @ephemeral}
 
-        {:left, id} ->
-          {"**#{Format.uname(interaction.user)}** has left game \##{id}.", 0}
+      {:left, id} ->
+        {"**#{Format.uname(interaction.user)}** has left game \##{id}.", 0}
 
-        :not_in_game ->
-          {"You are not in this game.", @ephemeral}
-      end
-
-    {:ok} =
-      Api.Interaction.create_response(interaction, %{
-        type: InteractionCallbackType.channel_message_with_source(),
-        data: %{content: msg, flags: flags}
-      })
+      :not_in_game ->
+        {"You are not in this game.", @ephemeral}
+    end
   end
 
   defp handle_component("start", orig_int, interaction) do
     result = GameLobbies.start_game(orig_int.id, interaction.user.id)
 
-    {msg, flags} =
-      case result do
-        :timeout ->
-          {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
+    case result do
+      :timeout ->
+        {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
 
-        :cannot_start ->
-          {"Only the person who created the game can start it.", @ephemeral}
+      :cannot_start ->
+        {"Only the person who created the game can start it.", @ephemeral}
 
-        {:started, lobby, game} ->
-          {start_game(lobby, game), 0}
+      {:started, lobby, game} ->
+        {start_game(lobby, game), 0}
 
-        :player_count_invalid ->
-          {"The game was not able to start because the amount of players was invalid.", 0}
-      end
-
-    {:ok} =
-      Api.Interaction.create_response(
-        interaction,
-        %{
-          type: InteractionCallbackType.channel_message_with_source(),
-          data: %{content: msg, flags: flags}
-        }
-      )
+      :player_count_invalid ->
+        {"The game was not able to start because the amount of players was invalid.", 0}
+    end
   end
 
   @spec prepare_app_commands() :: :ok
@@ -261,7 +225,14 @@ defmodule FfcEx.Interactions do
 
       @interaction_type_component ->
         custom_id = interaction.data.custom_id
-        handle_component(custom_id, interaction.message.interaction, interaction)
+        {msg, flags} = handle_component(custom_id, interaction.message.interaction, interaction)
+
+        {:ok} =
+          Api.Interaction.create_response(interaction, %{
+            type: InteractionCallbackType.channel_message_with_source(),
+            data: %{content: msg, flags: flags}
+          })
+
         :ok
 
       _ ->
@@ -287,9 +258,6 @@ defmodule FfcEx.Interactions do
         {:error, :not_found}
     end
   end
-
-  @slash_commands Map.new(@slash_command)
-  defp slash_commands(), do: @slash_commands
 
   defp start_game(lobby, game) do
     case FfcEx.GameResponder.start_game(game) do
@@ -332,7 +300,7 @@ defmodule FfcEx.Interactions do
     {:ok, _} =
       Api.ApplicationCommand.bulk_overwrite_guild_commands(
         debug_guild,
-        Map.values(slash_commands())
+        @slash_command
       )
 
     :ok
@@ -340,7 +308,7 @@ defmodule FfcEx.Interactions do
 
   defp prepare_global_app_cmds() do
     Logger.info("Registering slash commands globally")
-    {:ok, _} = Api.ApplicationCommand.bulk_overwrite_global_commands(Map.values(slash_commands()))
+    {:ok, _} = Api.ApplicationCommand.bulk_overwrite_global_commands(@slash_command)
     :ok
   end
 end

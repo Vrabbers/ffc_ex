@@ -70,10 +70,7 @@ defmodule FfcEx.GameLobbies do
   end
 
   defp lookup(lobbies, interaction_id) do
-    case lobbies[interaction_id] do
-      {lobby, token} -> {lobby, token}
-      nil -> {nil, nil}
-    end
+    Map.get(lobbies, interaction_id, {nil, nil})
   end
 
   @lobby_expire_time :timer.minutes(5)
@@ -81,6 +78,7 @@ defmodule FfcEx.GameLobbies do
   @impl true
   def handle_call({:create, int_id, int_token, user, house_rules}, _, lobbies) do
     id = System.unique_integer([:positive, :monotonic])
+
     lobby = %Lobby{
       id: id,
       starting_user: user,
@@ -102,7 +100,7 @@ defmodule FfcEx.GameLobbies do
 
       {%Lobby{} = lobby, token} ->
         cond do
-          lobby.starting_user == user or Enum.any?(lobby.players, &(&1 == user)) ->
+          lobby.starting_user == user or user in lobby.players ->
             {:reply, {:already_joined, lobby.id}, lobbies}
 
           true ->
@@ -126,7 +124,7 @@ defmodule FfcEx.GameLobbies do
           lobby.starting_user == user ->
             {:reply, :cannot_spectate, lobbies}
 
-          Enum.any?(lobby.spectators, &(&1 == user)) ->
+          user in lobby.spectators ->
             {:reply, :already_spectating, lobbies}
 
           true ->
@@ -189,16 +187,15 @@ defmodule FfcEx.GameLobbies do
   def handle_info({:time_out_lobby, id}, lobbies) do
     case lobbies |> Enum.find(fn {_, {lobby, _}} -> lobby.id == id end) do
       {int_id, {lobby, token}} ->
-        {_lobby_token, new_lobbies} = Map.pop(lobbies, int_id)
-
         Task.Supervisor.start_child(FfcEx.TaskSupervisor, fn ->
-          {:ok, _} = Api.Interaction.create_followup_message(
-            token,
-            %{content: "Lobby \##{lobby.id} timed out and has been disbanded."}
-          )
+          {:ok, _} =
+            Api.Interaction.create_followup_message(
+              token,
+              %{content: "Lobby \##{lobby.id} timed out and has been disbanded."}
+            )
         end)
 
-        {:noreply, new_lobbies}
+        {:noreply, Map.delete(lobbies, int_id)}
 
       nil ->
         {:noreply, lobbies}
