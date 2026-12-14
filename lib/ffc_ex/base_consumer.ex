@@ -56,9 +56,4 @@ defmodule FfcEx.BaseConsumer do
       end
     end
   end
-
-  @impl true
-  def handle_event(_event) do
-    :noop
-  end
 end

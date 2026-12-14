@@ -96,67 +96,70 @@ defmodule FfcEx.GameLobbies do
 
   @impl true
   def handle_call({:join, int_id, user}, _from, lobbies) do
-    {lobby, token} = lookup(lobbies, int_id)
-
-    cond do
-      lobby == nil ->
+    case lookup(lobbies, int_id) do
+      {nil, nil} ->
         {:reply, :timeout, lobbies}
 
-      lobby.starting_user == user or Enum.any?(lobby.players, &(&1 == user)) ->
-        {:reply, {:already_joined, lobby.id}, lobbies}
+      {%Lobby{} = lobby, token} ->
+        cond do
+          lobby.starting_user == user or Enum.any?(lobby.players, &(&1 == user)) ->
+            {:reply, {:already_joined, lobby.id}, lobbies}
 
-      true ->
-        new_players = lobby.players ++ [user]
-        new_spectators = lobby.spectators -- [user]
-        new_lobby = {%Lobby{lobby | players: new_players, spectators: new_spectators}, token}
-        new_lobbies = Map.put(lobbies, int_id, new_lobby)
-        {:reply, {:joined, lobby.id}, new_lobbies}
+          true ->
+            new_players = lobby.players ++ [user]
+            new_spectators = lobby.spectators -- [user]
+            new_lobby = {%Lobby{lobby | players: new_players, spectators: new_spectators}, token}
+            new_lobbies = Map.put(lobbies, int_id, new_lobby)
+            {:reply, {:joined, lobby.id}, new_lobbies}
+        end
     end
   end
 
   @impl true
   def handle_call({:spectate, int_id, user}, _from, lobbies) do
-    {lobby, token} = lookup(lobbies, int_id)
-
-    cond do
-      lobby == nil ->
+    case lookup(lobbies, int_id) do
+      {nil, nil} ->
         {:reply, :timeout, lobbies}
 
-      lobby.starting_user == user ->
-        {:reply, :cannot_spectate, lobbies}
+      {%Lobby{} = lobby, token} ->
+        cond do
+          lobby.starting_user == user ->
+            {:reply, :cannot_spectate, lobbies}
 
-      Enum.any?(lobby.spectators, &(&1 == user)) ->
-        {:reply, :already_spectating, lobbies}
+          Enum.any?(lobby.spectators, &(&1 == user)) ->
+            {:reply, :already_spectating, lobbies}
 
-      true ->
-        new_spectators = [user | lobby.spectators]
-        new_players = lobby.players -- [user]
-        new_lobby = {%Lobby{lobby | spectators: new_spectators, players: new_players}, token}
-        new_lobbies = Map.put(lobbies, int_id, new_lobby)
-        {:reply, {:spectating, lobby.id}, new_lobbies}
+          true ->
+            new_spectators = [user | lobby.spectators]
+            new_players = lobby.players -- [user]
+            new_lobby = {%Lobby{lobby | spectators: new_spectators, players: new_players}, token}
+            new_lobbies = Map.put(lobbies, int_id, new_lobby)
+            {:reply, {:spectating, lobby.id}, new_lobbies}
+        end
     end
   end
 
   @impl true
   def handle_call({:leave, int_id, user}, _from, lobbies) do
-    {lobby, token} = lookup(lobbies, int_id)
-
-    cond do
-      lobby == nil ->
+    case lookup(lobbies, int_id) do
+      {nil, nil} ->
         {:reply, :timeout, lobbies}
 
-      lobby.starting_user == user ->
-        {:reply, :cannot_leave, lobbies}
+      {%Lobby{} = lobby, token} ->
+        cond do
+          lobby.starting_user == user ->
+            {:reply, :cannot_leave, lobbies}
 
-      user not in lobby.players and user not in lobby.spectators ->
-        {:reply, :not_in_game, lobbies}
+          user not in lobby.players and user not in lobby.spectators ->
+            {:reply, :not_in_game, lobbies}
 
-      true ->
-        players = lobby.players -- [user]
-        spectators = lobby.spectators -- [user]
-        lobby = %Lobby{lobby | players: players, spectators: spectators}
-        lobbies = Map.put(lobbies, int_id, {lobby, token})
-        {:reply, {:left, lobby.id}, lobbies}
+          true ->
+            players = lobby.players -- [user]
+            spectators = lobby.spectators -- [user]
+            lobby = %Lobby{lobby | players: players, spectators: spectators}
+            lobbies = Map.put(lobbies, int_id, {lobby, token})
+            {:reply, {:left, lobby.id}, lobbies}
+        end
     end
   end
 

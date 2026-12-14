@@ -2,7 +2,6 @@ defmodule FfcEx.Game do
   alias FfcEx.{Game, Game.Card, Game.Deck, Lobby}
 
   require Card
-  require Logger
 
   @enforce_keys [
     :id,
@@ -70,7 +69,7 @@ defmodule FfcEx.Game do
     turn_messages({[:welcome], game})
   end
 
-  def play(game, player, card) do
+  def play(%Game{} = game, player, card) do
     cond do
       current_player(game) != player ->
         {:not_players_turn, game}
@@ -78,12 +77,12 @@ defmodule FfcEx.Game do
       game.was_valid_wild4 != nil ->
         {:resolve_wild4_challenge, game}
 
-      game.was_valid_wild4 == nil ->
+      true ->
         play_card(game, player, card)
     end
   end
 
-  def draw(game, player) do
+  def draw(%Game{} = game, player) do
     cond do
       current_player(game) != player ->
         {:not_players_turn, game}
@@ -106,12 +105,12 @@ defmodule FfcEx.Game do
         |> advance_player()
         |> turn_messages()
 
-      game.cml_draw == nil and game.drawn_card == nil and game.was_valid_wild4 == nil ->
+      true ->
         do_draw_self(game, player)
     end
   end
 
-  def pass(game, player) do
+  def pass(%Game{} = game, player) do
     cond do
       current_player(game) != player ->
         {:not_players_turn, game}
@@ -119,12 +118,12 @@ defmodule FfcEx.Game do
       game.drawn_card == nil ->
         {:cannot_pass, game}
 
-      game.drawn_card != nil ->
+      true ->
         {[], %Game{game | drawn_card: nil}} |> advance_player() |> turn_messages()
     end
   end
 
-  def call_ffc(game, player) do
+  def call_ffc(%Game{} = game, player) do
     hand = game.hands[player]
     can_play_a_card = Enum.any?(hand, &Card.can_play_on?(game.current_card, &1))
 
@@ -135,12 +134,12 @@ defmodule FfcEx.Game do
       length(hand) != 2 or not can_play_a_card ->
         {:cannot_call_ffc, game}
 
-      length(hand) == 2 and can_play_a_card ->
+      true ->
         {{:called_ffc, player}, %Game{game | called_ffc: {player, true}}}
     end
   end
 
-  def challenge(game, player) do
+  def challenge(%Game{} = game, player) do
     case game do
       %Game{was_valid_wild4: nil, called_ffc: {forgot, false}} when forgot != player ->
         ffc_challenge(game, player, forgot)
@@ -153,7 +152,7 @@ defmodule FfcEx.Game do
     end
   end
 
-  def drop_player(game, player) do
+  def drop_player(%Game{} = game, player) do
     if player in game.players do
       resp = [{:drop, player}]
 
@@ -170,7 +169,7 @@ defmodule FfcEx.Game do
     end
   end
 
-  defp turn_messages({resps, game}) do
+  defp turn_messages({resps, %Game{} = game}) do
     current_player = current_player(game)
 
     resp_msg =
@@ -182,7 +181,7 @@ defmodule FfcEx.Game do
         game.cml_draw != nil ->
           {:cml_draw_turn, game.cml_draw}
 
-        game.was_valid_wild4 == nil and game.cml_draw == nil ->
+        true ->
           :normal_turn
       end
 
@@ -216,7 +215,7 @@ defmodule FfcEx.Game do
      ], game}
   end
 
-  defp play_card(game, player, {_, card_type} = card) do
+  defp play_card(%Game{} = game, player, {_, card_type} = card) do
     player_hand = game.hands[player]
 
     cond do
@@ -244,7 +243,7 @@ defmodule FfcEx.Game do
     no_cml_draw_condition or cml_drawing_condition
   end
 
-  defp play_card_turn_messages(game, card, player) do
+  defp play_card_turn_messages(%Game{} = game, card, player) do
     resp = [{:play_card, player, card}]
 
     new_deck = Deck.put_back(game.deck, game.current_card)
@@ -278,7 +277,7 @@ defmodule FfcEx.Game do
     end
   end
 
-  defp check_valid_wild4(game, player, hand, card) do
+  defp check_valid_wild4(%Game{} = game, player, hand, card) do
     case card do
       {:wildcard_draw4, _} ->
         # except other wild draw 4s!
@@ -294,7 +293,7 @@ defmodule FfcEx.Game do
     end
   end
 
-  defp do_draw_self(game, player) do
+  defp do_draw_self(%Game{} = game, player) do
     player_hand = game.hands[player]
     {drawn_card, deck} = Deck.get_random(game.deck)
 
@@ -314,13 +313,13 @@ defmodule FfcEx.Game do
     {resp, game}
   end
 
-  defp ffc_challenge(game, player, forgot) do
+  defp ffc_challenge(%Game{} = game, player, forgot) do
     message = {:forgot_ffc_challenge, forgot, player}
     game = %Game{game | called_ffc: nil}
     force_draw({[message], game}, forgot, 2)
   end
 
-  defp wild4_challenge(game, challenging_player) do
+  defp wild4_challenge(%Game{} = game, challenging_player) do
     {challenged_player, was_valid?} = game.was_valid_wild4
     resp = [{:wild4_challenge, challenging_player, challenged_player, !was_valid?}]
 
@@ -350,7 +349,7 @@ defmodule FfcEx.Game do
     end
   end
 
-  defp do_card_effect({resp, game}, card) do
+  defp do_card_effect({resp, %Game{} = game}, card) do
     case card do
       {x, no} when Card.is_cardno(no) or Card.is_wildcard(x) ->
         advance_player({resp, game})
@@ -382,12 +381,12 @@ defmodule FfcEx.Game do
     end
   end
 
-  defp draw_next({resp, game}, amt) do
+  defp draw_next({resp, %Game{} = game}, amt) do
     next_player = next_player(game)
     force_draw({resp, game}, next_player, amt)
   end
 
-  defp force_draw({resp, game}, player, amt) do
+  defp force_draw({resp, %Game{} = game}, player, amt) do
     resp = [{:force_draw, player, amt} | resp]
     {drawn, deck} = Deck.get_many(game.deck, amt)
     hands = Map.update!(game.hands, player, &(drawn ++ &1))
@@ -402,13 +401,13 @@ defmodule FfcEx.Game do
     hd(game.players)
   end
 
-  defp advance_player({resp, game}) do
+  defp advance_player({resp, %Game{} = game}) do
     [first | others] = game.players
     players = others ++ [first]
     {resp, %Game{game | players: players}} |> advance_turn()
   end
 
-  defp advance_turn({resp, game}) do
+  defp advance_turn({resp, %Game{} = game}) do
     {resp, %Game{game | drawn_card: nil}}
   end
 
@@ -416,7 +415,7 @@ defmodule FfcEx.Game do
     game_resp |> advance_player() |> advance_player()
   end
 
-  defp reverse_playing_order({resp, game}) do
+  defp reverse_playing_order({resp, %Game{} = game}) do
     {resp, %Game{game | players: Enum.reverse(game.players)}}
   end
 end

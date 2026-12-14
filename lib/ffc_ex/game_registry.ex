@@ -1,7 +1,6 @@
 defmodule FfcEx.GameRegistry do
   alias FfcEx.GameSupervisor
   alias FfcEx.GameLobbies.Lobby
-  require Logger
 
   @spec create_game(Lobby.t()) :: pid()
   def create_game(lobby) do
