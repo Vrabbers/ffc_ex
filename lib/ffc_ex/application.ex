@@ -28,7 +28,7 @@ defmodule FfcEx.GameRegistrySupervisor do
   @impl true
   def init([]) do
     children = [
-      FfcEx.GameSupervisor,
+      {DynamicSupervisor, name: FfcEx.GameSupervisor},
       {Registry, keys: :unique, name: FfcEx.GameRegistry}
     ]
 

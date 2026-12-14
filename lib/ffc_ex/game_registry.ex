@@ -1,10 +1,11 @@
 defmodule FfcEx.GameRegistry do
   alias FfcEx.GameSupervisor
+  alias FfcEx.GameResponder
   alias FfcEx.Lobby
 
   @spec create_game(Lobby.t()) :: pid()
   def create_game(lobby) do
-    {:ok, pid} = GameSupervisor.start_child(lobby)
+    {:ok, pid} = DynamicSupervisor.start_child(GameSupervisor, {GameResponder, lobby})
     pid
   end
 

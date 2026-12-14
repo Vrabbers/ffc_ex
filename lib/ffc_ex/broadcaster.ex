@@ -1,5 +1,4 @@
 defmodule FfcEx.Broadcaster do
-  alias FfcEx.ThumbnailCache
   alias FfcEx.DmCache
 
   def tell(user_id, message) do
