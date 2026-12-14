@@ -43,11 +43,6 @@ defmodule FfcEx.Broadcaster do
 
   defp do_send_to(user_id, message) do
     {:ok, channel} = DmCache.create(user_id)
-
-    if Keyword.keyword?(message) do
-      ThumbnailCache.send_with_thumbnail_caching!(channel, message)
-    else
-      {:ok, _} = Nostrum.Api.Message.create(channel, message)
-    end
+    {:ok, _} = Nostrum.Api.Message.create(channel, message)
   end
 end

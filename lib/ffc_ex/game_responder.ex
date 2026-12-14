@@ -1,5 +1,4 @@
 defmodule FfcEx.GameResponder do
-  alias FfcEx.PrivDir
   alias FfcEx.Broadcaster
   alias FfcEx.Format
   alias Nostrum.Struct.Embed.Field
@@ -382,11 +381,11 @@ defmodule FfcEx.GameResponder do
         embeds: [
           %Embed{
             title: "Card drawn",
-            description: "You have drawn **#{Card.to_string(card)}**.\n" <> personal_message
+            description: "You have drawn **#{Card.to_string(card)}**.\n" <> personal_message,
+            thumbnail: thumbnail("draw.png")
           }
           |> footer_color(responder)
-        ],
-        files: [{:add_thumbnail, PrivDir.file("draw.png")}]
+        ]
       )
 
     everyone_message =
@@ -394,11 +393,11 @@ defmodule FfcEx.GameResponder do
         embeds: [
           %Embed{
             title: "Card drawn",
-            description: "#{Format.uname(player)} has drawn a card from the deck."
+            description: "#{Format.uname(player)} has drawn a card from the deck.",
+            thumbnail: thumbnail("draw.png")
           }
           |> footer_color(responder)
-        ],
-        files: [{:add_thumbnail, PrivDir.file("draw.png")}]
+        ]
       )
 
     [author_message, everyone_message]
@@ -409,11 +408,11 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Turn skipped!",
-          description: "#{Format.uname(uid)}'s turn has been skipped!"
+          description: "#{Format.uname(uid)}'s turn has been skipped!",
+          thumbnail: thumbnail("skip.png")
         }
         |> footer_color(responder)
-      ],
-      files: [{:add_thumbnail, PrivDir.file("skip.png")}]
+      ]
     )
   end
 
@@ -422,11 +421,11 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Play reversed!",
-          description: "The direction of play has been reversed."
+          description: "The direction of play has been reversed.",
+          thumbnail: thumbnail("reverse.png")
         }
         |> footer_color(responder)
-      ],
-      files: [{:add_thumbnail, PrivDir.file("reverse.png")}]
+      ]
     )
   end
 
@@ -435,11 +434,11 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Color changed!",
-          description: "The color has changed to **#{color}**."
+          description: "The color has changed to **#{color}**.",
+          thumbnail: thumbnail("#{color}.png")
         }
         |> footer_color(responder)
-      ],
-      files: [{:add_thumbnail, PrivDir.file("#{color}.png")}]
+      ]
     )
   end
 
@@ -456,11 +455,11 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Drawn cards",
-          description: "#{Format.uname(uid)} has been forced to draw #{amt} cards!"
+          description: "#{Format.uname(uid)} has been forced to draw #{amt} cards!",
+          thumbnail: thumbnail(file)
         }
         |> footer_color(responder)
-      ],
-      files: [{:add_thumbnail, PrivDir.file(file)}]
+      ]
     )
   end
 
@@ -661,5 +660,9 @@ defmodule FfcEx.GameResponder do
     else
       embed
     end
+  end
+
+  defp thumbnail(name) do
+    %Thumbnail{url: "https://vrabbers.github.io/ffc_ex/resources/#{name}"}
   end
 end

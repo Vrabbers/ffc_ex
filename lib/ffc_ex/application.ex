@@ -10,7 +10,6 @@ defmodule FfcEx.Application do
       FfcEx.GameLobbies,
       FfcEx.DmCache,
       FfcEx.BaseConsumer,
-      FfcEx.ThumbnailCache,
       FfcEx.RateLimit
     ]
 
