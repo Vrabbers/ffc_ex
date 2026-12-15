@@ -1,19 +1,41 @@
 defmodule FfcEx.PlayerRouter do
-  use Agent
+  use GenServer
 
   def start_link([]) do
-    Agent.start_link(fn -> %{} end, name: __MODULE__)
+    GenServer.start_link(__MODULE__, [], name: __MODULE__)
   end
 
   def lookup(user) do
-    Agent.get(__MODULE__, fn map -> map[user] end)
+    case :ets.lookup(__MODULE__, user) do
+      [{^user, id}] -> id
+      [] -> nil
+    end
   end
 
   def add_all_to(users, id) do
-    Agent.update(__MODULE__, fn map -> Map.merge(map, Map.from_keys(users, id)) end)
+    GenServer.call(__MODULE__, {:add_all_to, users, id})
   end
 
   def set_for(user, id) do
-    Agent.update(__MODULE__, &Map.put(&1, user, id))
+    GenServer.call(__MODULE__, {:set_for, user, id})
+  end
+
+  @impl true
+  def init([]) do
+    table = :ets.new(__MODULE__, [:named_table, read_concurrency: true])
+    {:ok, table}
+  end
+
+  @impl true
+  def handle_call({:add_all_to, users, id}, _from, table) do
+    entries = Enum.map(users, &{&1, id})
+    :ets.insert(table, entries)
+    {:reply, :ok, table}
+  end
+
+  @impl true
+  def handle_call({:set_for, user, id}, _from, table) do
+    :ets.insert(table, {user, id})
+    {:reply, :ok, table}
   end
 end
