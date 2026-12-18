@@ -1,12 +1,16 @@
 defmodule FfcEx.GameCmdParser do
   def parse(string) do
-    case string |> String.trim() |> Integer.parse() do
-      {int, rest} -> do_parse(int, String.trim(rest))
-      :error -> do_parse(nil, string)
+    if String.starts_with?(string, "!") do
+        case string |> String.slice(1..-1//1) |> String.trim() |> Integer.parse() do
+          {int, rest} -> parse_rest(int, String.trim(rest))
+          :error -> parse_rest(nil, string)
+        end
+    else
+      parse_rest(nil, string)
     end
   end
 
-  defp do_parse(game_id, rest) do
+  defp parse_rest(game_id, rest) do
     split =
       rest
       |> String.trim()
