@@ -3,6 +3,17 @@ defmodule FfcEx.Application do
 
   @impl true
   def start(_type, _args) do
+    bot_options = %{
+      name: FfcEx.Bot,
+      consumer: FfcEx.BaseConsumer,
+      intents: [
+        :guild_messages,
+        :direct_messages,
+        :message_content
+      ],
+      wrapped_token: fn -> Application.fetch_env!(:ffc_ex, :bot_token) end
+    }
+
     children = [
       {Task.Supervisor, name: FfcEx.TaskSupervisor},
       {Registry, keys: :unique, name: FfcEx.Discord.DmRegistry},
@@ -11,9 +22,8 @@ defmodule FfcEx.Application do
       FfcEx.PlayerRouter,
       FfcEx.GameRegistrySupervisor,
       FfcEx.GameLobbies,
-      FfcEx.DmCache,
-      FfcEx.BaseConsumer,
-      FfcEx.RateLimit
+      FfcEx.RateLimit,
+      {Nostrum.Bot, bot_options}
     ]
 
     opts = [strategy: :one_for_one, name: FfcEx.Supervisor]

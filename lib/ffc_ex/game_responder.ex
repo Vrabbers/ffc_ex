@@ -13,6 +13,9 @@ defmodule FfcEx.GameResponder do
 
   require Logger
 
+  @idle_timeout :timer.minutes(10)
+  @idle_warning_lead :timer.minutes(2)
+
   def start_game(pid) do
     GenServer.call(pid, :start_game, :infinity)
   end
@@ -44,7 +47,7 @@ defmodule FfcEx.GameResponder do
   def init(lobby) do
     game = Game.init(lobby)
     Process.flag(:trap_exit, true)
-    {:ok, %{spectators: lobby.spectators, game: game, id: lobby.id}}
+    {:ok, %{spectators: lobby.spectators, game: game, id: lobby.id, idle_timer: nil}}
   end
 
   @impl true
@@ -75,7 +78,7 @@ defmodule FfcEx.GameResponder do
       responder = %{responder | game: game}
       dispatch(respond(resp, responder), responder.id, :no_author)
       PlayerRouter.add_all_to(participants(responder), responder.id)
-      {:reply, :ok, responder}
+      {:reply, :ok, reset_idle_timer(responder)}
     else
       {:stop, :cannot_dm, {:cannot_dm, for({{:error, _}, user} <- responses, do: user)},
        responder}
@@ -88,7 +91,58 @@ defmodule FfcEx.GameResponder do
   end
 
   @impl true
-  def handle_cast({:cmd, uid, {channel_id, msg_id}, {:chat, message}}, responder) do
+  def handle_cast({:cmd, uid, msg_meta, cmd}, responder) do
+    handle_command(cmd, uid, msg_meta, reset_idle_timer(responder))
+  end
+
+  @impl true
+  def handle_cast({:dm_unreachable, uid}, responder) do
+    Logger.warning("User #{uid} is unreachable via DM in game \##{responder.id}")
+    {:noreply, responder}
+  end
+
+  @impl true
+  def handle_info({:idle_warning, token}, %{idle_timer: {_, token}} = responder) do
+    timeout = DateTime.add(DateTime.utc_now(), @idle_warning_lead, :millisecond)
+
+    dispatch(
+      broadcast(
+        responder,
+        """
+        ⚠️ Game \##{responder.id} will end due to inactivity <t:#{DateTime.to_unix(timeout)}:R>. \
+        Send a command to keep the game alive.
+        """
+      ),
+      responder.id,
+      :no_author
+    )
+
+    timer = Process.send_after(self(), {:idle_timeout, token}, @idle_warning_lead)
+    {:noreply, %{responder | idle_timer: {timer, token}}}
+  end
+
+  def handle_info({:idle_timeout, token}, %{idle_timer: {_, token}} = responder) do
+    dispatch(
+      broadcast(
+        responder,
+        """
+        ⏰ Game \##{responder.id} has ended due to 10 minutes of inactivity. \
+        Use `/create` to start a new game.
+        """
+      ),
+      responder.id,
+      :no_author
+    )
+
+    {:stop, :normal, responder}
+  end
+
+  def handle_info({event, _stale_token}, responder)
+      when event in [:idle_warning, :idle_timeout] do
+    {:noreply, responder}
+  end
+
+  defp handle_command({:chat, message}, uid, {channel_id, msg_id}, responder) do
     if String.length(message) > 200 or String.count(message, "\n") > 3 do
       Discord.react(uid, channel_id, msg_id, URI.encode("❗"))
       {:noreply, responder}
@@ -106,8 +160,7 @@ defmodule FfcEx.GameResponder do
     end
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, _msg_meta, :status}, responder) do
+  defp handle_command(:status, uid, _msg_meta, responder) do
     {[current | others], card} = Game.status(responder.game)
 
     field_text =
@@ -129,8 +182,7 @@ defmodule FfcEx.GameResponder do
     {:noreply, responder}
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, _msg_meta, :hand}, responder) do
+  defp handle_command(:hand, uid, _msg_meta, responder) do
     if uid in responder.game.players do
       current_card = responder.game.current_card
       hand = responder.game.hands[uid]
@@ -150,8 +202,7 @@ defmodule FfcEx.GameResponder do
     end
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, _msg_meta, {:play, card_str}}, responder) do
+  defp handle_command({:play, card_str}, uid, _msg_meta, responder) do
     if uid in responder.game.players do
       case Card.parse(card_str) do
         :error ->
@@ -177,8 +228,7 @@ defmodule FfcEx.GameResponder do
     end
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, {channel_id, msg_id}, :nudge}, responder) do
+  defp handle_command(:nudge, uid, {channel_id, msg_id}, responder) do
     [current_player | _] = responder.game.players
 
     if current_player == uid do
@@ -200,8 +250,7 @@ defmodule FfcEx.GameResponder do
     end
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, _msg_meta, :help}, responder) do
+  defp handle_command(:help, uid, _msg_meta, responder) do
     embed =
       %Embed{
         title: "Help",
@@ -214,8 +263,7 @@ defmodule FfcEx.GameResponder do
     {:noreply, responder}
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, _msg_meta, :drop}, responder) do
+  defp handle_command(:drop, uid, _msg_meta, responder) do
     if uid in responder.game.players do
       do_drop_player(responder, uid)
     else
@@ -224,8 +272,7 @@ defmodule FfcEx.GameResponder do
     end
   end
 
-  @impl true
-  def handle_cast({:cmd, uid, _msg_meta, :spectate}, responder) do
+  defp handle_command(:spectate, uid, _msg_meta, responder) do
     if uid in responder.game.players do
       responder = %{responder | spectators: [uid | responder.spectators]}
       do_drop_player(responder, uid)
@@ -241,16 +288,20 @@ defmodule FfcEx.GameResponder do
         {:challenge, &Game.challenge/2},
         {:ffc, &Game.call_ffc/2}
       ] do
-    @impl true
-    def handle_cast({:cmd, uid, _msg_meta, unquote(cmd)}, responder) do
+    defp handle_command(unquote(cmd), uid, _msg_meta, responder) do
       do_player_command(responder, uid, unquote(fun))
     end
   end
 
-  @impl true
-  def handle_cast({:dm_unreachable, uid}, responder) do
-    Logger.warning("User #{uid} is unreachable via DM in game \##{responder.id}")
-    {:noreply, responder}
+  defp reset_idle_timer(responder) do
+    if responder.idle_timer do
+      {timer, _token} = responder.idle_timer
+      Process.cancel_timer(timer)
+    end
+
+    token = make_ref()
+    timer = Process.send_after(self(), {:idle_warning, token}, @idle_timeout - @idle_warning_lead)
+    %{responder | idle_timer: {timer, token}}
   end
 
   defp do_player_command(responder, uid, fun) do

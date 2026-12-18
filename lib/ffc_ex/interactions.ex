@@ -39,7 +39,7 @@ defmodule FfcEx.Interactions do
       thumbnail: %Embed.Thumbnail{url: User.avatar_url(self, "png")}
     }
 
-    {:ok} =
+    :ok =
       Api.Interaction.create_response(interaction, %{
         type: InteractionCallbackType.channel_message_with_source(),
         data: %{embeds: [embed]}
@@ -95,7 +95,7 @@ defmodule FfcEx.Interactions do
       thumbnail: %Embed.Thumbnail{url: User.avatar_url(self, "png")}
     }
 
-    {:ok} =
+    :ok =
       Api.Interaction.create_response(interaction, %{
         type: InteractionCallbackType.channel_message_with_source(),
         data: %{
@@ -133,10 +133,11 @@ defmodule FfcEx.Interactions do
       color: Application.fetch_env!(:ffc_ex, :color)
     }
 
-    Api.create_interaction_response(interaction, %{
-      type: InteractionCallbackType.channel_message_with_source(),
-      data: %{embeds: [embed], flags: @ephemeral}
-    })
+    :ok =
+      Api.Interaction.create_response(interaction, %{
+        type: InteractionCallbackType.channel_message_with_source(),
+        data: %{embeds: [embed], flags: @ephemeral}
+      })
   end
 
   defp handle_component("join", orig_int, interaction) do
@@ -226,7 +227,7 @@ defmodule FfcEx.Interactions do
         custom_id = interaction.data.custom_id
         {msg, flags} = handle_component(custom_id, interaction.message.interaction, interaction)
 
-        {:ok} =
+        :ok =
           Api.Interaction.create_response(interaction, %{
             type: InteractionCallbackType.channel_message_with_source(),
             data: %{content: msg, flags: flags}

@@ -29,7 +29,7 @@ defmodule FfcEx.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:nostrum, "~> 0.10"},
+      {:nostrum, github: "Vrabbers/nostrum", branch: "fix/ratelimiter-keepalive"},
       {:hammer, "~> 7.0"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]

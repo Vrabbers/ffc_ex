@@ -1,5 +1,5 @@
 defmodule FfcEx.BaseConsumer do
-  use Nostrum.Consumer
+  @behaviour Nostrum.Consumer
 
   alias FfcEx.GameResponder
   alias FfcEx.Interactions
@@ -42,4 +42,7 @@ defmodule FfcEx.BaseConsumer do
       GameResponder.command(game, msg, cmd)
     end
   end
+
+  @impl true
+  def handle_event(_event), do: :ok
 end
