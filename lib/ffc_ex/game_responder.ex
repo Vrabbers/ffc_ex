@@ -1,6 +1,6 @@
 defmodule FfcEx.GameResponder do
   alias FfcEx.Broadcaster
-  alias FfcEx.Format
+  alias FfcEx.Discord
   alias Nostrum.Struct.Embed.Field
   alias Nostrum.Struct.User
   alias Nostrum.Api
@@ -85,9 +85,9 @@ defmodule FfcEx.GameResponder do
     else
       str =
         if(uid in responder.game.players) do
-          "*\##{responder.id}* **#{Format.uname(uid)}:** #{message}"
+          "*\##{responder.id}* **#{Discord.uname(uid)}:** #{message}"
         else
-          "*\##{responder.id} Spectator #{Format.uname(uid)}:* #{message}"
+          "*\##{responder.id} Spectator #{Discord.uname(uid)}:* #{message}"
         end
 
       {:reply, {:green_check, broadcast_except(responder, [uid], str)}, responder}
@@ -169,7 +169,7 @@ defmodule FfcEx.GameResponder do
         tell(
           current_player,
           """
-          #{Format.uname(uid)} wished to remind you it's your turn to play by giving you a gentle \
+          #{Discord.uname(uid)} wished to remind you it's your turn to play by giving you a gentle \
           nudge. *Nudge!*
           """
         )
@@ -306,7 +306,7 @@ defmodule FfcEx.GameResponder do
       %Embed{
         title: "Wild Draw 4 challenge",
         description: """
-        #{Format.uname(challenged)} has played a Wild Draw 4. If you think it was played \
+        #{Discord.uname(challenged)} has played a Wild Draw 4. If you think it was played \
         illegally, use `!` to challenge their decision. Use `draw` to accept and draw 4 cards.
         *If you lose the challenge, you draw 6 cards. If you win, they draw 4 cards.*
         """
@@ -359,7 +359,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Card played!",
-          description: "#{Format.uname(player)} has played **#{Card.to_string(card)}**"
+          description: "#{Discord.uname(player)} has played **#{Card.to_string(card)}**"
         }
         |> footer_color(responder)
       ]
@@ -393,7 +393,7 @@ defmodule FfcEx.GameResponder do
         embeds: [
           %Embed{
             title: "Card drawn",
-            description: "#{Format.uname(player)} has drawn a card from the deck.",
+            description: "#{Discord.uname(player)} has drawn a card from the deck.",
             thumbnail: thumbnail("draw.png")
           }
           |> footer_color(responder)
@@ -408,7 +408,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Turn skipped!",
-          description: "#{Format.uname(uid)}'s turn has been skipped!",
+          description: "#{Discord.uname(uid)}'s turn has been skipped!",
           thumbnail: thumbnail("skip.png")
         }
         |> footer_color(responder)
@@ -455,7 +455,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Drawn cards",
-          description: "#{Format.uname(uid)} has been forced to draw #{amt} cards!",
+          description: "#{Discord.uname(uid)} has been forced to draw #{amt} cards!",
           thumbnail: thumbnail(file)
         }
         |> footer_color(responder)
@@ -468,7 +468,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "FFC",
-          description: "**#{Format.uname(uid)} has called FFC!**"
+          description: "**#{Discord.uname(uid)} has called FFC!**"
         }
         |> footer_color(responder)
       ]
@@ -481,7 +481,7 @@ defmodule FfcEx.GameResponder do
         %Embed{
           title: "FFC challenged!",
           description:
-            "#{Format.uname(forgot)} forgot to call FFC and #{Format.uname(challenger)} has challenged them!"
+            "#{Discord.uname(forgot)} forgot to call FFC and #{Discord.uname(challenger)} has challenged them!"
         }
         |> footer_color(responder)
       ]
@@ -489,11 +489,11 @@ defmodule FfcEx.GameResponder do
   end
 
   defp respond({:drop, uid}, responder) do
-    broadcast(responder, "*\##{responder.id}* - #{Format.uname(uid)} has dropped from the game.")
+    broadcast(responder, "*\##{responder.id}* - #{Discord.uname(uid)} has dropped from the game.")
   end
 
   defp respond({:end, {:win, uid}}, responder) do
-    {:ok, author} = Api.User.get(uid)
+    {:ok, author} = Discord.get_user(uid)
     author_img_url = User.avatar_url(author, "png")
 
     broadcast(
@@ -501,7 +501,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Victory!",
-          description: "#{Format.uname(uid)} has won the game!",
+          description: "#{Discord.uname(uid)} has won the game!",
           thumbnail: %Thumbnail{url: author_img_url}
         }
         |> footer_color(responder)
@@ -515,8 +515,8 @@ defmodule FfcEx.GameResponder do
         %Embed{
           title: "Wild Draw 4 challenge",
           description: """
-          #{Format.uname(challenging)} has challenged the Wild Draw Four played \
-          by #{Format.uname(challenged)}, and has #{if won?, do: "won", else: "lost"} \
+          #{Discord.uname(challenging)} has challenged the Wild Draw Four played \
+          by #{Discord.uname(challenged)}, and has #{if won?, do: "won", else: "lost"} \
           the challenge.
           """
         }
@@ -587,7 +587,7 @@ defmodule FfcEx.GameResponder do
           Embed.put_field(
             embed,
             "Forgot FFC",
-            "#{Format.uname(who)} forgot to call FFC. Use `!` to challenge them!"
+            "#{Discord.uname(who)} forgot to call FFC. Use `!` to challenge them!"
           )
 
         _ ->
@@ -623,13 +623,13 @@ defmodule FfcEx.GameResponder do
     broadcast_except(
       responder,
       [uid],
-      "*##{responder.id} – #{Format.uname(uid)}'s turn*"
+      "*##{responder.id} – #{Discord.uname(uid)}'s turn*"
     )
   end
 
   defp format_player_cards({player, card_amt}) do
     card_plural = if card_amt == 1, do: "card", else: "cards"
-    "#{Format.uname(player)} – #{card_amt} #{card_plural}"
+    "#{Discord.uname(player)} – #{card_amt} #{card_plural}"
   end
 
   defp participants(responder) do

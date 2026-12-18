@@ -1,7 +1,7 @@
 defmodule FfcEx.Interactions do
   Module.register_attribute(__MODULE__, :slash_command, accumulate: true)
 
-  alias FfcEx.Format
+  alias FfcEx.Discord
   alias FfcEx.Broadcaster
   alias FfcEx.GameLobbies
   alias Nostrum.{Api, Struct.Embed, Struct.Interaction, Struct.User}
@@ -148,7 +148,7 @@ defmodule FfcEx.Interactions do
         {"Lobby no longer exists: it may have closed or timed out.", @ephemeral}
 
       {:joined, id} ->
-        {"**#{Format.uname(interaction.user)}** has joined game \##{id}!", 0}
+        {"**#{Discord.uname(interaction.user)}** has joined game \##{id}!", 0}
 
       {:already_joined, id} ->
         {"You have already joined \##{id}.", @ephemeral}
@@ -166,7 +166,7 @@ defmodule FfcEx.Interactions do
         {"As you created this game, you cannot spectate this game.", @ephemeral}
 
       {:spectating, id} ->
-        {"**#{Format.uname(interaction.user)}** is spectating game \##{id}!", 0}
+        {"**#{Discord.uname(interaction.user)}** is spectating game \##{id}!", 0}
 
       :already_spectating ->
         {"You are already spectating this game.", @ephemeral}
@@ -184,7 +184,7 @@ defmodule FfcEx.Interactions do
         {"As you created this game, you cannot leave this game.", @ephemeral}
 
       {:left, id} ->
-        {"**#{Format.uname(interaction.user)}** has left game \##{id}.", 0}
+        {"**#{Discord.uname(interaction.user)}** has left game \##{id}.", 0}
 
       :not_in_game ->
         {"You are not in this game.", @ephemeral}
@@ -226,7 +226,7 @@ defmodule FfcEx.Interactions do
       @interaction_type_component ->
         custom_id = interaction.data.custom_id
         {msg, flags} = handle_component(custom_id, interaction.message.interaction, interaction)
-
+        
         {:ok} =
           Api.Interaction.create_response(interaction, %{
             type: InteractionCallbackType.channel_message_with_source(),

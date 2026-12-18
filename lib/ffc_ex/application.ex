@@ -5,6 +5,7 @@ defmodule FfcEx.Application do
   def start(_type, _args) do
     children = [
       {Task.Supervisor, name: FfcEx.TaskSupervisor},
+      FfcEx.Discord,
       FfcEx.PlayerRouter,
       FfcEx.GameRegistrySupervisor,
       FfcEx.GameLobbies,
