@@ -49,6 +49,10 @@ defmodule FfcEx.Game.Card do
   end
 
   @spec parse(String.t()) :: {:ok, t()} | :error
+  def parse("") do
+    :error
+  end
+
   def parse(str) when is_binary(str) do
     lower = str |> String.downcase() |> String.trim()
     <<prefix::utf8, rest::binary>> = lower

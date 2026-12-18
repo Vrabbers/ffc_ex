@@ -114,6 +114,9 @@ defmodule FfcEx.Game do
       current_player(game) != player ->
         {:not_players_turn, game}
 
+      game.called_ffc == {player, true} ->
+        {:called_ffc_before, game}
+      
       game.drawn_card == nil ->
         {:cannot_pass, game}
 
@@ -130,7 +133,7 @@ defmodule FfcEx.Game do
       current_player(game) != player ->
         {:not_players_turn, game}
 
-      length(hand) != 2 or not can_play_a_card ->
+      length(hand) != 2 or not can_play_a_card or game.cml_draw != nil or game.was_valid_wild4 != nil ->
         {:cannot_call_ffc, game}
 
       true ->

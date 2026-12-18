@@ -1,9 +1,7 @@
 defmodule FfcEx.GameResponder do
-  alias FfcEx.Broadcaster
   alias FfcEx.Discord
   alias Nostrum.Struct.Embed.Field
   alias Nostrum.Struct.User
-  alias Nostrum.Api
   alias Nostrum.Cache.Me
   alias Nostrum.Struct.Embed.Thumbnail
   alias FfcEx.PlayerRouter
@@ -13,17 +11,22 @@ defmodule FfcEx.GameResponder do
 
   use GenServer, restart: :temporary
 
+  require Logger
+
   def start_game(pid) do
     GenServer.call(pid, :start_game, :infinity)
   end
 
-  def command(pid, uid, command) do
+  def command(pid, msg, command) do
+    uid = msg.author.id
+    msg_meta = {msg.channel_id, msg.id}
+
     case FfcEx.RateLimit.hit("game_cmd:#{uid}", :timer.seconds(6), 2) do
       {:allow, _} ->
-        GenServer.call(pid, {:cmd, uid, command})
+        GenServer.cast(pid, {:cmd, uid, msg_meta, command})
 
       {:deny, _} ->
-        :ratelimited
+        Discord.react(uid, msg.channel_id, msg.id, URI.encode("⏰"))
     end
   end
 
@@ -48,9 +51,10 @@ defmodule FfcEx.GameResponder do
   def terminate(reason, responder) do
     # Although :shutdown and {:shutdown, _} are also 'normal' reasons, they indicate that this
     # decision to end the process did not arrive from myself, so we still inform the participants
-    if reason != :normal do
-      Broadcaster.broadcast_to(
+    if reason not in [:normal, :cannot_dm] do
+      Discord.broadcast(
         participants(responder),
+        responder.id,
         """
         🔴 Unfortunately, game \##{responder.id} has closed due to an error. \
         Use `/create` to start a new game.
@@ -63,15 +67,15 @@ defmodule FfcEx.GameResponder do
   def handle_call(:start_game, _from, responder) do
     responses =
       for user <- participants(responder) do
-        {:ok, dm_channel} = FfcEx.DmCache.create(user)
-        {Nostrum.Api.Message.create(dm_channel, "Starting game \##{responder.id}..."), user}
+        {Discord.probe_dm(user, "Starting game \##{responder.id}..."), user}
       end
 
-    if Enum.all?(responses, fn {{resp, _}, _} -> resp == :ok end) do
-      PlayerRouter.add_all_to(participants(responder), responder.id)
+    if Enum.all?(responses, fn {resp, _} -> resp == :ok end) do
       {resp, game} = Game.start_game(responder.game)
       responder = %{responder | game: game}
-      {:reply, {:ok, respond(resp, responder)}, responder}
+      dispatch(respond(resp, responder), responder.id, :no_author)
+      PlayerRouter.add_all_to(participants(responder), responder.id)
+      {:reply, :ok, responder}
     else
       {:stop, :cannot_dm, {:cannot_dm, for({{:error, _}, user} <- responses, do: user)},
        responder}
@@ -79,9 +83,15 @@ defmodule FfcEx.GameResponder do
   end
 
   @impl true
-  def handle_call({:cmd, uid, {:chat, message}}, _from, responder) do
+  def handle_call({:part_of?, uid}, _from, responder) do
+    {:reply, uid in participants(responder), responder}
+  end
+
+  @impl true
+  def handle_cast({:cmd, uid, {channel_id, msg_id}, {:chat, message}}, responder) do
     if String.length(message) > 200 or String.count(message, "\n") > 3 do
-      {:reply, :chat_too_long, responder}
+      Discord.react(uid, channel_id, msg_id, URI.encode("❗"))
+      {:noreply, responder}
     else
       str =
         if(uid in responder.game.players) do
@@ -90,12 +100,14 @@ defmodule FfcEx.GameResponder do
           "*\##{responder.id} Spectator #{Discord.uname(uid)}:* #{message}"
         end
 
-      {:reply, {:green_check, broadcast_except(responder, [uid], str)}, responder}
+      dispatch(broadcast_except(responder, [uid], str), responder.id, uid)
+      Discord.react(uid, channel_id, msg_id, URI.encode("✅"))
+      {:noreply, responder}
     end
   end
 
   @impl true
-  def handle_call({:cmd, uid, :status}, _from, responder) do
+  def handle_cast({:cmd, uid, _msg_meta, :status}, responder) do
     {[current | others], card} = Game.status(responder.game)
 
     field_text =
@@ -113,11 +125,12 @@ defmodule FfcEx.GameResponder do
       }
       |> footer_color(responder)
 
-    {:reply, tell(uid, embeds: [embed]), responder}
+    dispatch(tell(uid, embeds: [embed]), responder.id, uid)
+    {:noreply, responder}
   end
 
   @impl true
-  def handle_call({:cmd, uid, :hand}, _from, responder) do
+  def handle_cast({:cmd, uid, _msg_meta, :hand}, responder) do
     if uid in responder.game.players do
       current_card = responder.game.current_card
       hand = responder.game.hands[uid]
@@ -129,57 +142,66 @@ defmodule FfcEx.GameResponder do
         }
         |> footer_color(responder)
 
-      {:reply, tell(uid, embeds: [embed]), responder}
+      dispatch(tell(uid, embeds: [embed]), responder.id, uid)
+      {:noreply, responder}
     else
-      {:reply, tell(uid, "You don't have a hand!"), responder}
+      dispatch(tell(uid, "You don't have a hand!"), responder.id, uid)
+      {:noreply, responder}
     end
   end
 
   @impl true
-  def handle_call({:cmd, uid, {:play, card_str}}, _from, responder) do
+  def handle_cast({:cmd, uid, _msg_meta, {:play, card_str}}, responder) do
     if uid in responder.game.players do
       case Card.parse(card_str) do
         :error ->
-          {:reply, tell(uid, "Invalid card."), responder}
+          dispatch(tell(uid, "Invalid card."), responder.id, uid)
+          {:noreply, responder}
 
         {:ok, {wild, nil}} ->
-          {:reply,
-           tell(
-             uid,
-             "Please specify a wildcard color! For example, if you want to change the color of" <>
-               " play to blue, type `play #{Card.to_string({wild, :blue})}`."
-           ), responder}
+          tell(
+            uid,
+            "Please specify a wildcard color! For example, if you want to change the color of" <>
+              " play to blue, type `play #{Card.to_string({wild, :blue})}`."
+          )
+          |> dispatch(responder.id, uid)
+
+          {:noreply, responder}
 
         {:ok, card} ->
           do_play_card(responder, uid, card)
       end
     else
-      {:reply, tell(uid, "You are not playing in this game."), responder}
+      dispatch(tell(uid, "You are not playing in this game."), responder.id, uid)
+      {:noreply, responder}
     end
   end
 
   @impl true
-  def handle_call({:cmd, uid, :nudge}, _from, responder) do
+  def handle_cast({:cmd, uid, {channel_id, msg_id}, :nudge}, responder) do
     [current_player | _] = responder.game.players
 
     if current_player == uid do
-      {:reply, tell(uid, "It's your turn right now! Go nudge yourself!"), responder}
+      dispatch(tell(uid, "It's your turn right now!\n-\# Go nudge yourself!"), responder.id, uid)
+      {:noreply, responder}
     else
       response =
         tell(
           current_player,
           """
-          #{Discord.uname(uid)} wished to remind you it's your turn to play by giving you a gentle \
+          **#{Discord.uname(uid)}** wished to remind you it's your turn to play by giving you a gentle \
           nudge. *Nudge!*
           """
         )
 
-      {:reply, {:green_check, response}, responder}
+      dispatch(response, responder.id, uid)
+      Discord.react(uid, channel_id, msg_id, URI.encode("✅"))
+      {:noreply, responder}
     end
   end
 
   @impl true
-  def handle_call({:cmd, uid, :help}, _from, responder) do
+  def handle_cast({:cmd, uid, _msg_meta, :help}, responder) do
     embed =
       %Embed{
         title: "Help",
@@ -188,26 +210,28 @@ defmodule FfcEx.GameResponder do
       }
       |> footer_color(responder)
 
-    {:reply, tell(uid, embeds: [embed]), responder}
+    dispatch(tell(uid, embeds: [embed]), responder.id, uid)
+    {:noreply, responder}
   end
 
   @impl true
-  def handle_call({:cmd, uid, :drop}, _from, responder) do
+  def handle_cast({:cmd, uid, _msg_meta, :drop}, responder) do
     if uid in responder.game.players do
       do_drop_player(responder, uid)
     else
-      {:reply, tell(uid, "You have stopped spectating the game."),
-       %{responder | spectators: responder.spectators -- [uid]}}
+      dispatch(tell(uid, "You have stopped spectating the game."), responder.id, uid)
+      {:noreply, %{responder | spectators: responder.spectators -- [uid]}}
     end
   end
 
   @impl true
-  def handle_call({:cmd, uid, :spectate}, _from, responder) do
+  def handle_cast({:cmd, uid, _msg_meta, :spectate}, responder) do
     if uid in responder.game.players do
       responder = %{responder | spectators: [uid | responder.spectators]}
       do_drop_player(responder, uid)
     else
-      {:reply, tell(uid, "You are already spectating the game."), responder}
+      dispatch(tell(uid, "You are already spectating the game."), responder.id, uid)
+      {:noreply, responder}
     end
   end
 
@@ -218,48 +242,69 @@ defmodule FfcEx.GameResponder do
         {:ffc, &Game.call_ffc/2}
       ] do
     @impl true
-    def handle_call({:cmd, uid, unquote(cmd)}, _from, responder) do
+    def handle_cast({:cmd, uid, _msg_meta, unquote(cmd)}, responder) do
       do_player_command(responder, uid, unquote(fun))
     end
   end
 
   @impl true
-  def handle_call({:part_of?, uid}, _from, responder) do
-    {:reply, uid in participants(responder), responder}
+  def handle_cast({:dm_unreachable, uid}, responder) do
+    Logger.warning("User #{uid} is unreachable via DM in game \##{responder.id}")
+    {:noreply, responder}
   end
 
   defp do_player_command(responder, uid, fun) do
     if uid in responder.game.players do
       {resp, game} = fun.(responder.game, uid)
       responder = %{responder | game: game}
-      {:reply, respond(resp, responder), responder}
+      dispatch(respond(resp, responder), responder.id, uid)
+      {:noreply, responder}
     else
-      {:reply, tell(uid, "You are not playing in this game."), responder}
+      dispatch(tell(uid, "You are not playing in this game."), responder.id, uid)
+      {:noreply, responder}
     end
   end
 
   defp do_play_card(responder, uid, card) do
     {resp, game} = Game.play(responder.game, uid, card)
     responder = %{responder | game: game}
+    dispatch(respond(resp, responder), responder.id, uid)
 
     if is_list(resp) and Enum.any?(resp, fn r -> match?({:end, _}, r) end) do
       # Victory!
-      {:stop, :normal, respond(resp, responder), responder}
+      {:stop, :normal, responder}
     else
-      {:reply, respond(resp, responder), responder}
+      {:noreply, responder}
     end
   end
 
   defp do_drop_player(responder, uid) do
     {resp, game} = Game.drop_player(responder.game, uid)
     responder = %{responder | game: game}
+    dispatch(respond(resp, responder), responder.id, uid)
 
     if Enum.any?(resp, fn r -> match?({:end, _}, r) end) do
       # Stop game, not enough players.
-      {:stop, :normal, respond(resp, responder), responder}
+      {:stop, :normal, responder}
     else
-      {:reply, respond(resp, responder), responder}
+      {:noreply, responder}
     end
+  end
+
+  defp dispatch(messages, game_id, author_id) when is_list(messages) do
+    Enum.each(messages, &dispatch(&1, game_id, author_id))
+  end
+
+  defp dispatch({:tell, :author, msg}, game_id, author_id) do
+    Discord.dm(author_id, game_id, msg)
+  end
+
+  defp dispatch({:tell, uid, msg}, game_id, _author_id) do
+    Discord.dm(uid, game_id, msg)
+  end
+
+  defp dispatch({:broadcast_to, uids, msg}, game_id, _author_id) do
+    Discord.broadcast(uids, game_id, msg)
   end
 
   defp respond(terms, responder) when is_list(terms) do
@@ -306,7 +351,7 @@ defmodule FfcEx.GameResponder do
       %Embed{
         title: "Wild Draw 4 challenge",
         description: """
-        #{Discord.uname(challenged)} has played a Wild Draw 4. If you think it was played \
+        **#{Discord.uname(challenged)}** has played a Wild Draw 4. If you think it was played \
         illegally, use `!` to challenge their decision. Use `draw` to accept and draw 4 cards.
         *If you lose the challenge, you draw 6 cards. If you win, they draw 4 cards.*
         """
@@ -359,7 +404,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Card played!",
-          description: "#{Discord.uname(player)} has played **#{Card.to_string(card)}**"
+          description: "**#{Discord.uname(player)}** has played **#{Card.to_string(card)}**"
         }
         |> footer_color(responder)
       ]
@@ -393,7 +438,7 @@ defmodule FfcEx.GameResponder do
         embeds: [
           %Embed{
             title: "Card drawn",
-            description: "#{Discord.uname(player)} has drawn a card from the deck.",
+            description: "**#{Discord.uname(player)}** has drawn a card from the deck.",
             thumbnail: thumbnail("draw.png")
           }
           |> footer_color(responder)
@@ -408,7 +453,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Turn skipped!",
-          description: "#{Discord.uname(uid)}'s turn has been skipped!",
+          description: "**#{Discord.uname(uid)}**'s turn has been skipped!",
           thumbnail: thumbnail("skip.png")
         }
         |> footer_color(responder)
@@ -455,7 +500,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Drawn cards",
-          description: "#{Discord.uname(uid)} has been forced to draw #{amt} cards!",
+          description: "**#{Discord.uname(uid)}** has been forced to draw #{amt} cards!",
           thumbnail: thumbnail(file)
         }
         |> footer_color(responder)
@@ -468,7 +513,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "FFC",
-          description: "**#{Discord.uname(uid)} has called FFC!**"
+          description: "***#{Discord.uname(uid)}* has called FFC!**"
         }
         |> footer_color(responder)
       ]
@@ -481,7 +526,7 @@ defmodule FfcEx.GameResponder do
         %Embed{
           title: "FFC challenged!",
           description:
-            "#{Discord.uname(forgot)} forgot to call FFC and #{Discord.uname(challenger)} has challenged them!"
+            "**#{Discord.uname(forgot)}** forgot to call FFC and **#{Discord.uname(challenger)}** has challenged them!"
         }
         |> footer_color(responder)
       ]
@@ -489,7 +534,7 @@ defmodule FfcEx.GameResponder do
   end
 
   defp respond({:drop, uid}, responder) do
-    broadcast(responder, "*\##{responder.id}* - #{Discord.uname(uid)} has dropped from the game.")
+    broadcast(responder, "*\##{responder.id}* - **#{Discord.uname(uid)}** has dropped from the game.")
   end
 
   defp respond({:end, {:win, uid}}, responder) do
@@ -501,7 +546,7 @@ defmodule FfcEx.GameResponder do
       embeds: [
         %Embed{
           title: "Victory!",
-          description: "#{Discord.uname(uid)} has won the game!",
+          description: "**#{Discord.uname(uid)}** has won the game!",
           thumbnail: %Thumbnail{url: author_img_url}
         }
         |> footer_color(responder)
@@ -515,8 +560,8 @@ defmodule FfcEx.GameResponder do
         %Embed{
           title: "Wild Draw 4 challenge",
           description: """
-          #{Discord.uname(challenging)} has challenged the Wild Draw Four played \
-          by #{Discord.uname(challenged)}, and has #{if won?, do: "won", else: "lost"} \
+          **#{Discord.uname(challenging)}** has challenged the Wild Draw Four played \
+          by **#{Discord.uname(challenged)}**, and has #{if won?, do: "won", else: "lost"} \
           the challenge.
           """
         }
@@ -549,7 +594,7 @@ defmodule FfcEx.GameResponder do
   end
 
   defp respond(:called_ffc_before, _responder) do
-    tell(:author, "You have already called FFC, you can't draw now!")
+    tell(:author, "You have already called FFC, you can't do that now!")
   end
 
   defp respond(:cannot_play_card, _responder) do
@@ -587,7 +632,7 @@ defmodule FfcEx.GameResponder do
           Embed.put_field(
             embed,
             "Forgot FFC",
-            "#{Discord.uname(who)} forgot to call FFC. Use `!` to challenge them!"
+            "**#{Discord.uname(who)}** forgot to call FFC. Use `!` to challenge them!"
           )
 
         _ ->
@@ -623,13 +668,13 @@ defmodule FfcEx.GameResponder do
     broadcast_except(
       responder,
       [uid],
-      "*##{responder.id} – #{Discord.uname(uid)}'s turn*"
+      "-\# ##{responder.id} – **#{Discord.uname(uid)}**'s turn"
     )
   end
 
   defp format_player_cards({player, card_amt}) do
     card_plural = if card_amt == 1, do: "card", else: "cards"
-    "#{Discord.uname(player)} – #{card_amt} #{card_plural}"
+    "**#{Discord.uname(player)}** – #{card_amt} #{card_plural}"
   end
 
   defp participants(responder) do

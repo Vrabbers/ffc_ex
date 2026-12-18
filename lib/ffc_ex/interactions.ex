@@ -2,7 +2,6 @@ defmodule FfcEx.Interactions do
   Module.register_attribute(__MODULE__, :slash_command, accumulate: true)
 
   alias FfcEx.Discord
-  alias FfcEx.Broadcaster
   alias FfcEx.GameLobbies
   alias Nostrum.{Api, Struct.Embed, Struct.Interaction, Struct.User}
   alias Nostrum.Cache.Me
@@ -45,29 +44,6 @@ defmodule FfcEx.Interactions do
         type: InteractionCallbackType.channel_message_with_source(),
         data: %{embeds: [embed]}
       })
-  end
-
-  @slash_command %{
-    name: "help",
-    description: "Output commands as well as a link to game instructions",
-    type: ApplicationCommandType.chat_input()
-  }
-  def help(interaction) do
-    cmds =
-      @slash_command |> Enum.map_join("\n", fn cmd -> "`/#{cmd.name}` - #{cmd.description}" end)
-
-    embed = %Embed{
-      title: "ℹ️ FFCex Help",
-      description:
-        cmds <>
-          "\n[*Click here to view the game manual.*](https://vrabbers.github.io/ffc_ex/index.html)",
-      color: Application.fetch_env!(:ffc_ex, :color)
-    }
-
-    Api.create_interaction_response(interaction, %{
-      type: InteractionCallbackType.channel_message_with_source(),
-      data: %{embeds: [embed], flags: @ephemeral}
-    })
   end
 
   @slash_command %{
@@ -138,6 +114,29 @@ defmodule FfcEx.Interactions do
           ]
         }
       })
+  end
+
+  @slash_command %{
+    name: "help",
+    description: "Output commands as well as a link to game instructions",
+    type: ApplicationCommandType.chat_input()
+  }
+  def help(interaction) do
+    cmds =
+      @slash_command |> Enum.map_join("\n", fn cmd -> "`/#{cmd.name}` - #{cmd.description}" end)
+
+    embed = %Embed{
+      title: "ℹ️ FFCex Help",
+      description:
+        cmds <>
+          "\n[*Click here to view the game manual.*](https://vrabbers.github.io/ffc_ex/index.html)",
+      color: Application.fetch_env!(:ffc_ex, :color)
+    }
+
+    Api.create_interaction_response(interaction, %{
+      type: InteractionCallbackType.channel_message_with_source(),
+      data: %{embeds: [embed], flags: @ephemeral}
+    })
   end
 
   defp handle_component("join", orig_int, interaction) do
@@ -226,7 +225,7 @@ defmodule FfcEx.Interactions do
       @interaction_type_component ->
         custom_id = interaction.data.custom_id
         {msg, flags} = handle_component(custom_id, interaction.message.interaction, interaction)
-        
+
         {:ok} =
           Api.Interaction.create_response(interaction, %{
             type: InteractionCallbackType.channel_message_with_source(),
@@ -261,11 +260,7 @@ defmodule FfcEx.Interactions do
 
   defp start_game(lobby, game) do
     case FfcEx.GameResponder.start_game(game) do
-      {:ok, response} ->
-        Task.Supervisor.start_child(FfcEx.TaskSupervisor, fn ->
-          Broadcaster.send_messages(response, :no_author)
-        end)
-
+      :ok ->
         "**Lobby \##{lobby.id}** was closed and the game is starting."
 
       {:cannot_dm, users} ->

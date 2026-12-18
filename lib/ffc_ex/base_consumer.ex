@@ -1,11 +1,10 @@
 defmodule FfcEx.BaseConsumer do
   use Nostrum.Consumer
 
-  alias FfcEx.Broadcaster
   alias FfcEx.GameResponder
   alias FfcEx.Interactions
   alias FfcEx.{GameCmdParser, GameRegistry, PlayerRouter}
-  alias Nostrum.{Api, Struct.Event, Struct.User, Struct.Message}
+  alias Nostrum.{Struct.Event, Struct.User, Struct.Message}
 
   require Logger
 
@@ -40,20 +39,7 @@ defmodule FfcEx.BaseConsumer do
         PlayerRouter.set_for(msg.author.id, int)
       end
 
-      case GameResponder.command(game, msg.author.id, cmd) do
-        {:green_check, term} ->
-          Broadcaster.send_messages(term, msg.author.id)
-          {:ok} = Api.Message.react(msg.channel_id, msg.id, URI.encode("✅"))
-
-        :chat_too_long ->
-          {:ok} = Api.Message.react(msg.channel_id, msg.id, URI.encode("❗"))
-
-        :ratelimited ->
-          {:ok} = Api.Message.react(msg.channel_id, msg.id, URI.encode("⏰"))
-
-        term ->
-          Broadcaster.send_messages(term, msg.author.id)
-      end
+      GameResponder.command(game, msg, cmd)
     end
   end
 end
